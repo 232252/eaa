@@ -5,6 +5,11 @@ use std::collections::HashMap;
 pub const BASE_SCORE: f64 = 100.0;
 pub const MAX_DELTA: f64 = 10.0;
 pub const MIN_DELTA: f64 = -10.0;
+/// 警告阈值: 超过 ±50 视为异常,仅警告不阻断
+pub const EXTREME_DELTA_THRESHOLD: f64 = 50.0;
+
+/// 应用版本号 - 与 Cargo.toml 保持一致
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // === Output mode (new in v4.0) ===
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

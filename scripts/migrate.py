@@ -2,8 +2,9 @@
 """Migrate data from Bitable exports to event-sourced format."""
 import json, os
 
-DATA_DIR = "${EAA_DATA_DIR:-./data}"
-SCHEMA_DIR = "${EAA_SCHEMA_DIR:-./schema}"
+# 注意: 这里用 Python 的 os.environ.get,不要写 shell 变量语法
+DATA_DIR = os.environ.get("EAA_DATA_DIR", "./data")
+SCHEMA_DIR = os.environ.get("EAA_SCHEMA_DIR", "./schema")
 
 # Load raw records
 with open("/tmp/bitable_records.json") as f:
