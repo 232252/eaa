@@ -1,0 +1,155 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g., v5.0.2)'
+        required: true
+        default: 'v5.0.2'
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build binaries
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        features: ["filesystem", "postgres"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (Linux/macOS)
+        if: runner.os != 'Windows'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'Linux' && 'x86_64-unknown-linux-musl' || '' }}
+
+      - name: Install Rust (Windows)
+        if: runner.os == 'Windows'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: cargo build --release --no-default-features --features ${{ matrix.features }} --target x86_64-unknown-linux-musl
+        env:
+          SQLX_OFFLINE: true
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: cargo build --release --no-default-features --features ${{ matrix.features }}
+        env:
+          SQLX_OFFLINE: true
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: cargo build --release --no-default-features --features ${{ matrix.features }}
+        env:
+          SQLX_OFFLINE: true
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: eaa-${{ runner.os }}-${{ matrix.features }}
+          path: |
+            target/x86_64-unknown-linux-musl/release/eaa
+            target/release/eaa
+            target/release/eaa.exe
+
+  release:
+    name: Create Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Show artifacts structure
+        run: ls -laR artifacts/
+
+      - name: Create checksums
+        run: |
+          cd artifacts
+          find . -type f -name 'eaa*' -executable -o -name 'eaa.exe' | while read f; do
+            sha256sum "$f" > "$f.sha256"
+          done
+          find . -type f -name '*.sha256' | head -20
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "EAA ${{ github.ref_name }}"
+          body: |
+            ## EAA ${{ github.ref_name }}
+
+            Event-Sourced Conduct Score System for Education
+
+            ### 二进制
+
+            | 平台 | 后端 | 文件 |
+            |------|------|------|
+            | Linux x86_64 (musl) | filesystem | `eaa-linux-fs` |
+            | Linux x86_64 (musl) | postgres | `eaa-linux-pg` |
+            | macOS | filesystem | `eaa-macos-fs` |
+            | macOS | postgres | `eaa-macos-pg` |
+            | Windows | filesystem | `eaa-windows-fs.exe` |
+            | Windows | postgres | `eaa-windows-pg.exe` |
+
+            ### 安装
+
+            ```bash
+            # Linux
+            sudo cp eaa-linux-fs /usr/local/bin/eaa && sudo chmod +x /usr/local/bin/eaa
+
+            # macOS
+            sudo cp eaa-macos-fs /usr/local/bin/eaa && sudo chmod +x /usr/local/bin/eaa
+
+            # Windows (PowerShell)
+            # 将 eaa-windows-fs.exe 复制到 PATH
+            ```
+
+            ### 用法
+
+            ```bash
+            # 文件系统模式（默认）
+            eaa init
+            eaa score 张三
+            eaa add 张三 SPEAK_IN_CLASS --delta -2 --note "课堂讲话"
+            eaa ranking 10
+
+            # PostgreSQL 模式
+            EAA_BACKEND=postgres DATABASE_URL=postgres://user:pass@host/db eaa init
+            ```
+
+            详见 [README](https://github.com/232252/eaa/blob/main/README.md)
+          files: |
+            artifacts/**/*.exe
+            artifacts/**/eaa
+            artifacts/**/*.sha256
+          draft: false
+          prerelease: false
+          generate_release_notes: true
